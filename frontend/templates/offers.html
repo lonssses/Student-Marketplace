@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel" style="margin-bottom:24px;">
+  <div class="panel-heading">
+    <div>
+      <div class="eyebrow">Price negotiation</div>
+      <h2>Incoming Offers on Your Listings</h2>
+    </div>
+    <span class="tag">{{ incoming|length }} offer{{ '' if incoming|length == 1 else 's' }}</span>
+  </div>
+
+  {% if incoming %}
+  <div style="overflow-x:auto;margin-top:12px;">
+    <table class="sales-table">
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>Buyer</th>
+          <th>Listed Price</th>
+          <th>Offered Price</th>
+          <th>Message</th>
+          <th>Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for o in incoming %}
+        <tr>
+          <td><a href="{{ url_for('item_detail', product_id=o.product_id) }}" style="font-weight:600;">{{ o.product_name }}</a></td>
+          <td>{{ o.buyer_name }}</td>
+          <td class="nowrap">{{ o.original_price|money }}</td>
+          <td class="nowrap"><strong style="color:#78569f;">{{ o.offered_price|money }}</strong></td>
+          <td>{{ o.message or '—' }}</td>
+          <td>
+            <span class="badge {{ 'sold' if o.status == 'Declined' else '' }}" style="{{ 'background:#e6f4ea;color:#1e7e34;' if o.status == 'Accepted' else '' }}">{{ o.status }}</span>
+          </td>
+          <td>
+            {% if o.status == 'Pending' and o.product_status == 'Available' %}
+            <div style="display:flex;gap:6px;">
+              <form method="post" action="{{ url_for('respond_offer', offer_id=o.offer_id, decision='accept') }}" style="margin:0;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="button small">Accept</button>
+              </form>
+              <form method="post" action="{{ url_for('respond_offer', offer_id=o.offer_id, decision='decline') }}" style="margin:0;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="button secondary small" style="color:#b23b3b;">Decline</button>
+              </form>
+            </div>
+            {% else %}
+            <span class="muted">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="subtle" style="margin-top:12px;">No incoming price offers yet.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-heading">
+    <div>
+      <div class="eyebrow">Your bargaining history</div>
+      <h2>Offers You Sent</h2>
+    </div>
+    <span class="tag">{{ outgoing|length }} offer{{ '' if outgoing|length == 1 else 's' }}</span>
+  </div>
+
+  {% if outgoing %}
+  <div style="overflow-x:auto;margin-top:12px;">
+    <table class="sales-table">
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>Seller</th>
+          <th>Listed Price</th>
+          <th>Your Offer</th>
+          <th>Status</th>
+          <th>Next Step</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for o in outgoing %}
+        <tr>
+          <td><a href="{{ url_for('item_detail', product_id=o.product_id) }}" style="font-weight:600;">{{ o.product_name }}</a></td>
+          <td>{{ o.seller_name }}</td>
+          <td class="nowrap">{{ o.original_price|money }}</td>
+          <td class="nowrap"><strong>{{ o.offered_price|money }}</strong></td>
+          <td>
+            <span class="badge {{ 'sold' if o.status == 'Declined' else '' }}" style="{{ 'background:#e6f4ea;color:#1e7e34;' if o.status == 'Accepted' else '' }}">{{ o.status }}</span>
+          </td>
+          <td>
+            {% if o.status == 'Accepted' and o.product_status == 'Available' %}
+            <a class="button small" href="{{ url_for('checkout', product_id=o.product_id) }}">Buy at {{ o.offered_price|money }} →</a>
+            {% else %}
+            <span class="muted">{{ o.product_status if o.product_status != 'Available' else 'Waiting for seller' if o.status == 'Pending' else 'Closed' }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">
+    <div class="empty-icon">🤝</div>
+    <strong>No outgoing offers</strong><br>
+    <span class="muted">Open any available item in the marketplace to send a price offer to the seller.</span>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

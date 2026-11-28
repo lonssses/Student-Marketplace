@@ -10,7 +10,7 @@
   </div>
 
   {% if items %}
-  <div class="cart-layout" style="display:grid;grid-template-columns:minmax(0,1.8fr) minmax(280px,1fr);gap:24px;margin-top:16px;">
+  <div class="cart-layout" style="display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:24px;margin-top:16px;">
     <div class="cart-items" style="display:flex;flex-direction:column;gap:12px;">
       {% for item in items %}
       <div class="cart-item-card" style="display:flex;gap:16px;padding:16px;background:#faf8fc;border:1px solid var(--line);border-radius:10px;align-items:center;">
@@ -25,6 +25,9 @@
           <div style="display:flex;gap:6px;margin-bottom:4px;flex-wrap:wrap;">
             <span class="tag">{{ item.category_name }}</span>
             <span class="tag">{{ item.item_condition }}</span>
+            {% if item.has_offer %}
+            <span class="badge" style="background:#e6f4ea;color:#1e7e34;">Offer accepted</span>
+            {% endif %}
             {% if item.status != 'Available' %}
             <span class="badge sold">{{ item.status }}</span>
             {% endif %}
@@ -35,10 +38,15 @@
           <div class="subtle" style="font-size:12px;">Seller: {{ item.seller }}</div>
         </div>
         <div style="text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
-          <div class="price" style="font-size:17px;font-weight:700;color:var(--ink);">{{ item.price|money }}</div>
+          <div class="price" style="font-size:17px;font-weight:700;color:var(--ink);">
+            {% if item.has_offer %}
+            <span style="text-decoration:line-through;font-size:12px;color:var(--muted);margin-right:4px;">{{ item.original_price|money }}</span>
+            {% endif %}
+            {{ item.price|money }}
+          </div>
           <div style="display:flex;gap:8px;align-items:center;">
             {% if item.status == 'Available' %}
-            <a class="button small" href="{{ url_for('checkout', product_id=item.product_id) }}">Buy now →</a>
+            <a class="button secondary small" href="{{ url_for('checkout', product_id=item.product_id) }}">Buy single</a>
             {% else %}
             <span class="subtle" style="font-size:11px;">No longer available</span>
             {% endif %}
@@ -53,19 +61,182 @@
     </div>
 
     <div class="cart-summary-panel" style="background:#faf8fc;border:1px solid var(--line);border-radius:10px;padding:20px;align-self:start;">
-      <h3 style="margin:0 0 16px;font-size:16px;">Order summary</h3>
-      <div style="display:flex;justify-content:space-between;margin-bottom:10px;font-size:13px;color:var(--muted);">
-        <span>Available items</span>
-        <span>{{ items|selectattr('status', 'equalto', 'Available')|list|length }}</span>
+      <h3 style="margin:0 0 14px;font-size:16px;">Order summary</h3>
+
+      <form method="post" action="{{ url_for('cart_coupon') }}" style="margin-bottom:14px;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if applied_coupon %}
+        <input type="hidden" name="action" value="remove">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:#eee5f8;border-radius:8px;font-size:13px;">
+          <span>🏷️ <strong>{{ applied_coupon.code }}</strong> applied</span>
+          <button type="submit" class="button secondary small" style="padding:3px 8px;">Remove</button>
+        </div>
+        {% else %}
+        <input type="hidden" name="action" value="apply">
+        <div style="display:flex;gap:6px;">
+          <input name="code" placeholder="Promo code (e.g. STUDENT10)" aria-label="Promo code" style="flex:1;text-transform:uppercase;">
+          <button type="submit" class="button secondary small">Apply</button>
+        </div>
+        <div class="subtle" style="font-size:11px;margin-top:4px;">Codes: <code>STUDENT10</code>, <code>CAMPUS500</code>, <code>WELCOME15</code></div>
+        {% endif %}
+      </form>
+      {% if coupon_error %}
+      <p style="color:#b23b3b;font-size:12px;margin:-6px 0 12px;">{{ coupon_error }}</p>
+      {% endif %}
+
+      <div style="display:flex;justify-content:space-between;margin-bottom:8px;font-size:13px;color:var(--muted);">
+        <span>Available items ({{ items|selectattr('status', 'equalto', 'Available')|list|length }})</span>
+        <span>{{ total_price|money }}</span>
       </div>
-      <div style="display:flex;justify-content:space-between;margin-bottom:16px;font-size:15px;font-weight:700;padding-top:12px;border-top:1px solid var(--line);">
+      {% if discount_amount and discount_amount > 0 %}
+      <div style="display:flex;justify-content:space-between;margin-bottom:8px;font-size:13px;color:#2d6a4f;font-weight:600;">
+        <span>Promo discount</span>
+        <span>−{{ discount_amount|money }}</span>
+      </div>
+      {% endif %}
+      <div style="display:flex;justify-content:space-between;margin-bottom:16px;font-size:16px;font-weight:700;padding-top:12px;border-top:1px solid var(--line);">
         <span>Total</span>
-        <span style="color:#8063ad;">{{ total_price|money }}</span>
+        <span style="color:#8063ad;">{{ final_total|money }}</span>
       </div>
-      <p class="safe-note" style="margin-bottom:16px;">Items in your student cart can be purchased with campus demo checkout.</p>
-      {% set first_available = items|selectattr('status', 'equalto', 'Available')|first %}
-      {% if first_available %}
-      <a class="button" style="width:100%;text-align:center;display:block;" href="{{ url_for('checkout', product_id=first_available.product_id) }}">Proceed to checkout →</a>
+
+      {% set available_items = items|selectattr('status', 'equalto', 'Available')|list %}
+      {% if available_items %}
+        <div id="checkout-box">
+          {% if not current_user %}
+          <label style="display:block;font-size:12.5px;font-weight:600;margin-bottom:10px;">
+            Buyer account (demo)
+            <select id="guest-buyer-select" style="margin-top:4px;width:100%;">
+              {% for b in buyers %}
+              <option value="{{ b.student_id }}" {% if b.student_id == active_buyer_id %}selected{% endif %}>{{ b.full_name }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          {% endif %}
+
+          <form id="cart-checkout-form" method="post" action="{{ url_for('cart_checkout') }}" style="{% if not saved_card %}display:none;{% else %}display:flex;{% endif %}flex-direction:column;gap:10px;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="payment_reference" value="{{ reference }}">
+            <input type="hidden" name="card_id" id="checkout-card-id" value="{{ saved_card.card_id if saved_card else '' }}">
+            {% if not current_user %}
+            <input type="hidden" name="buyer_id" id="checkout-buyer-id" value="{{ active_buyer_id or '' }}">
+            {% endif %}
+            <label style="font-size:12.5px;font-weight:600;">
+              Campus pickup location
+              <select name="pickup_location" required style="margin-top:4px;width:100%;">
+                {% for loc in pickup_locations %}
+                <option value="{{ loc }}">{{ loc }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <div id="saved-card-badge" style="font-size:12px;padding:8px 10px;background:#fff;border:1px solid var(--line);border-radius:8px;">
+              {% if saved_card %}
+              💳 Demo card: <strong>•••• {{ saved_card.last4 }}</strong> (exp {{ saved_card.expiry }})
+              {% endif %}
+            </div>
+            <button type="submit" class="button" style="width:100%;">Checkout all items ({{ final_total|money }}) →</button>
+          </form>
+
+          <div id="cart-card-box" style="{% if saved_card %}display:none;{% endif %}background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:10px;">
+            <p class="safe-note" style="margin:0 0 8px;font-size:12px;">Attach the demo test card to complete multi-item checkout:</p>
+            <div style="display:grid;gap:6px;font-size:12px;">
+              <input id="cart-card-holder" type="text" value="{{ current_user.full_name if current_user else 'Student Buyer' }}" placeholder="Cardholder name" style="width:100%;">
+              <input id="cart-card-number" type="text" value="4242 4242 4242 4242" placeholder="4242 4242 4242 4242" style="width:100%;">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                <input id="cart-card-expiry" type="text" value="12/29" placeholder="MM/YY">
+                <input id="cart-card-cvv" type="text" value="123" placeholder="CVV">
+              </div>
+              <div id="cart-card-error" style="color:#b23b3b;font-size:12px;display:none;"></div>
+              <button type="button" id="attach-cart-card-btn" class="button" style="width:100%;margin-top:4px;">Save demo card &amp; continue →</button>
+            </div>
+          </div>
+
+          <script>
+          (function() {
+            const buyerSelect = document.getElementById('guest-buyer-select');
+            const checkoutForm = document.getElementById('cart-checkout-form');
+            const cardBox = document.getElementById('cart-card-box');
+            const cardIdInput = document.getElementById('checkout-card-id');
+            const buyerIdInput = document.getElementById('checkout-buyer-id');
+            const cardBadge = document.getElementById('saved-card-badge');
+
+            function getBuyerId() {
+              {% if current_user %}
+              return {{ current_user.student_id }};
+              {% else %}
+              return buyerSelect ? Number(buyerSelect.value) : null;
+              {% endif %}
+            }
+
+            if (buyerSelect) {
+              buyerSelect.addEventListener('change', async function() {
+                const bid = getBuyerId();
+                if (buyerIdInput) buyerIdInput.value = bid;
+                const holderInput = document.getElementById('cart-card-holder');
+                if (holderInput) {
+                  holderInput.value = buyerSelect.options[buyerSelect.selectedIndex].text;
+                }
+                try {
+                  const res = await fetch('/api/demo-card?buyer_id=' + encodeURIComponent(bid));
+                  const data = await res.json();
+                  if (data.card) {
+                    cardIdInput.value = data.card.card_id;
+                    cardBadge.innerHTML = '💳 Demo card: <strong>•••• ' + data.card.last4 + '</strong> (exp ' + data.card.expiry + ')';
+                    checkoutForm.style.display = 'flex';
+                    cardBox.style.display = 'none';
+                  } else {
+                    cardIdInput.value = '';
+                    checkoutForm.style.display = 'none';
+                    cardBox.style.display = 'block';
+                  }
+                } catch (e) {}
+              });
+            }
+
+            const attachBtn = document.getElementById('attach-cart-card-btn');
+            if (attachBtn) {
+              attachBtn.addEventListener('click', async function() {
+                const errEl = document.getElementById('cart-card-error');
+                errEl.style.display = 'none';
+                attachBtn.disabled = true;
+                attachBtn.textContent = 'Saving card...';
+                const bid = getBuyerId();
+                try {
+                  const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+                  const res = await fetch('/api/demo-card', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
+                    body: JSON.stringify({
+                      buyer_id: bid,
+                      holder_name: document.getElementById('cart-card-holder').value,
+                      number: document.getElementById('cart-card-number').value,
+                      expiry: document.getElementById('cart-card-expiry').value,
+                      cvv: document.getElementById('cart-card-cvv').value
+                    })
+                  });
+                  const data = await res.json();
+                  if (!res.ok) {
+                    errEl.textContent = data.error || 'Could not save demo card.';
+                    errEl.style.display = 'block';
+                    attachBtn.disabled = false;
+                    attachBtn.textContent = 'Save demo card & continue →';
+                    return;
+                  }
+                  if (buyerIdInput) buyerIdInput.value = bid;
+                  cardIdInput.value = data.card.card_id;
+                  cardBadge.innerHTML = '💳 Demo card: <strong>•••• ' + data.card.last4 + '</strong> (exp ' + data.card.expiry + ')';
+                  cardBox.style.display = 'none';
+                  checkoutForm.style.display = 'flex';
+                } catch (e) {
+                  errEl.textContent = 'Network error. Please try again.';
+                  errEl.style.display = 'block';
+                  attachBtn.disabled = false;
+                  attachBtn.textContent = 'Save demo card & continue →';
+                }
+              });
+            }
+          })();
+          </script>
+        </div>
       {% endif %}
     </div>
   </div>

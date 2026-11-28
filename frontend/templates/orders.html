@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel" style="margin-bottom:24px;">
+  <div class="panel-heading">
+    <div>
+      <div class="eyebrow">Order tracking</div>
+      <h2>My Orders</h2>
+    </div>
+    <span class="tag">{{ my_orders|length }} order{{ '' if my_orders|length == 1 else 's' }}</span>
+  </div>
+
+  {% if my_orders %}
+  <div style="display:flex;flex-direction:column;gap:16px;margin-top:16px;">
+    {% for order in my_orders %}
+    <div style="padding:18px;background:#faf8fc;border:1px solid var(--line);border-radius:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+        <div>
+          <strong style="font-size:16px;">Order #{{ order.order_id }}</strong>
+          <span class="subtle" style="margin-left:8px;font-size:12.5px;">{{ order.created_at }}</span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="tag">📍 {{ order.pickup_location }}</span>
+          <span class="badge {{ '' if order.status == 'Completed' else 'sold' if order.status == 'Pending' else '' }}" style="{{ 'background:#e6f4ea;color:#1e7e34;' if order.status == 'Completed' else 'background:#eee5f8;color:#78569f;' }}">{{ order.status }}</span>
+        </div>
+      </div>
+
+      <!-- Progress bar -->
+      <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:8px;margin-bottom:14px;font-size:12px;text-align:center;">
+        <div style="padding:6px;border-radius:6px;font-weight:600;background:#78569f;color:#fff;">1. Pending</div>
+        <div style="padding:6px;border-radius:6px;font-weight:600;{{ 'background:#78569f;color:#fff;' if order.status in ('Ready for Pickup', 'Completed') else 'background:#ede7f6;color:var(--muted);' }}">2. Ready for Pickup</div>
+        <div style="padding:6px;border-radius:6px;font-weight:600;{{ 'background:#2d6a4f;color:#fff;' if order.status == 'Completed' else 'background:#ede7f6;color:var(--muted);' }}">3. Completed</div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
+        {% for item in order['items'] %}
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:8px;font-size:13.5px;">
+          <div>
+            <a href="{{ url_for('item_detail', product_id=item.product_id) }}" style="font-weight:600;">{{ item.product_name }}</a>
+            <span class="subtle" style="font-size:12px;margin-left:8px;">Seller: {{ item.seller_name }}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;">
+            <span class="tag">{{ item.item_status }}</span>
+            <strong>{{ item.unit_price|money }}</strong>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:16px;font-size:13.5px;padding-top:10px;border-top:1px solid var(--line);">
+        <span>Subtotal: {{ order.subtotal|money }}</span>
+        {% if order.discount_amount > 0 %}
+        <span style="color:#2d6a4f;">Promo ({{ order.coupon_code }}): −{{ order.discount_amount|money }}</span>
+        {% endif %}
+        <strong style="color:#78569f;">Total paid: {{ order.total_amount|money }}</strong>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty">
+    <div class="empty-icon">📦</div>
+    <strong>No multi-item orders yet</strong><br>
+    <span class="muted">Add items to your cart and use Cart Checkout to track campus pickup orders here.</span>
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-heading">
+    <div>
+      <div class="eyebrow">Seller fulfillment</div>
+      <h2>Incoming Sales Orders</h2>
+    </div>
+    <span class="tag">{{ seller_items|length }} item{{ '' if seller_items|length == 1 else 's' }}</span>
+  </div>
+
+  {% if seller_items %}
+  <div style="overflow-x:auto;margin-top:12px;">
+    <table class="sales-table">
+      <thead>
+        <tr>
+          <th>Order #</th>
+          <th>Item</th>
+          <th>Buyer</th>
+          <th>Pickup Location</th>
+          <th>Price</th>
+          <th>Status</th>
+          <th>Update Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in seller_items %}
+        <tr>
+          <td>#{{ s.order_id }}</td>
+          <td><a href="{{ url_for('item_detail', product_id=s.product_id) }}" style="font-weight:600;">{{ s.product_name }}</a></td>
+          <td>{{ s.buyer_name }}</td>
+          <td>{{ s.pickup_location }}</td>
+          <td class="nowrap">{{ s.unit_price|money }}</td>
+          <td><span class="tag">{{ s.item_status }}</span></td>
+          <td>
+            <form method="post" action="{{ url_for('order_item_status', order_item_id=s.order_item_id) }}" style="display:flex;gap:6px;align-items:center;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <select name="status" aria-label="Order item status">
+                {% for st in item_statuses %}
+                <option value="{{ st }}" {% if s.item_status == st %}selected{% endif %}>{{ st }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="small">Save</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="subtle" style="margin-top:12px;">No incoming cart orders for your listings yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

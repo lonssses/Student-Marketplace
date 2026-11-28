@@ -123,9 +123,16 @@ EXTRA_PRODUCTS = [
 
 
 class DatabaseConnection:
-    """Execute the small set of parameterized statements used by the app."""
-    def __init__(self, raw):
+    """Execute the small set of parameterized statements used by the app.
+
+    Wraps a raw psycopg2 connection.  When obtained from the pool via
+    ``connect()``, ``close()`` returns the connection to the pool instead
+    of destroying it, so subsequent requests reuse the already-open TCP
+    socket and skip the ~300 ms Neon handshake.
+    """
+    def __init__(self, raw, pool=None):
         self.raw = raw
+        self._pool = pool  # set when acquired from the shared pool
 
     def execute(self, statement: str, params=()):
         statement = statement.replace("?", "%s")
@@ -149,7 +156,22 @@ class DatabaseConnection:
 
     def commit(self): self.raw.commit()
     def rollback(self): self.raw.rollback()
-    def close(self): self.raw.close()
+
+    def close(self):
+        """Return connection to pool (if pooled) or close it."""
+        if self._pool is not None:
+            try:
+                # Reset to idle state before returning to pool
+                if self.raw.get_transaction_status() != psycopg2.extensions.TRANSACTION_STATUS_IDLE:
+                    self.raw.rollback()
+                self._pool.putconn(self.raw)
+            except Exception:
+                try:
+                    self.raw.close()
+                except Exception:
+                    pass
+        else:
+            self.raw.close()
 
     def __enter__(self):
         return self
@@ -164,9 +186,57 @@ class DatabaseConnection:
             self.close()
 
 
+# ---------------------------------------------------------------------------
+# Connection pool (shared across requests in the same worker process).
+# Neon pooler already multiplexes connections server-side; we keep 2–4
+# connections open here so each request avoids the ~300 ms TCP handshake.
+# ---------------------------------------------------------------------------
+try:
+    from psycopg2 import pool as _pg_pool
+    _HAS_POOL = True
+except ImportError:
+    _HAS_POOL = False
+
+_pool: "psycopg2.pool.ThreadedConnectionPool | None" = None
+
+
+def _get_pool():
+    """Return the shared pool, creating it on first call."""
+    global _pool
+    if _pool is None or _pool.closed:
+        url = database_url()
+        if _HAS_POOL:
+            _pool = _pg_pool.ThreadedConnectionPool(
+                minconn=1,
+                maxconn=4,
+                dsn=url,
+                connect_timeout=15,
+            )
+        else:
+            _pool = None
+    return _pool
+
+
 def connect(url: str | None = None) -> DatabaseConnection:
+    """Return a database connection, using the shared pool when no explicit
+    URL is given (i.e. for normal app requests)."""
     if psycopg2 is None:
         raise RuntimeError("PostgreSQL driver is missing. Run: python -m pip install -r requirements.txt")
+    # Use the pool only for the default app URL; migrations / tests pass an
+    # explicit URL and always get a fresh dedicated connection.
+    if url is None and _HAS_POOL:
+        try:
+            pool = _get_pool()
+            if pool is not None:
+                raw = pool.getconn()
+                # Only discard if psycopg2 already marked the socket closed;
+                # skip extra SELECT 1 round-trip to Neon (~300 ms saved per connect).
+                if getattr(raw, "closed", 0):
+                    pool.putconn(raw, close=True)
+                    raw = pool.getconn()
+                return DatabaseConnection(raw, pool=pool)
+        except Exception:
+            pass  # Fall back to a direct connection below
     try:
         raw = psycopg2.connect(url or database_url(), connect_timeout=15)
     except psycopg2.OperationalError as exc:

@@ -93,7 +93,10 @@ def complete_purchase(conn, *, product_id, buyer_id, method, reference, card_id=
     if outcome == "declined":
         raise CheckoutError("Demo payment declined. No money was charged and the item is still available. Choose Approved to try again.", 402)
 
-    fee, payout = calculate_seller_amounts(product["price"])
+    from backend.offers import accepted_price_for_buyer
+    negotiated_price = accepted_price_for_buyer(conn, product_id, authenticated_buyer_id or buyer_id)
+    final_price = negotiated_price if negotiated_price is not None else product["price"]
+    fee, payout = calculate_seller_amounts(final_price)
 
     conn.execute(
         """
@@ -114,7 +117,7 @@ def complete_purchase(conn, *, product_id, buyer_id, method, reference, card_id=
         (
             buyer_id,
             product_id,
-            product["price"],
+            final_price,
             method,
             "Demo paid",
             reference,

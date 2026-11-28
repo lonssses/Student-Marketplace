@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="workspace">
+  <section class="panel">
+    <div class="panel-heading">
+      <div>
+        <div class="eyebrow">Campus wishlist board</div>
+        <h2>Looking For Requests</h2>
+      </div>
+      <span class="tag">{{ requests_list|length }} request{{ '' if requests_list|length == 1 else 's' }}</span>
+    </div>
+
+    <form class="filters" method="get" action="{{ url_for('requests_view') }}" style="margin-bottom:16px;">
+      <input name="q" placeholder="Search requests..." value="{{ search }}" aria-label="Search requests">
+      <select name="category" aria-label="Category">
+        <option value="">All categories</option>
+        {% for c in categories %}
+        <option value="{{ c.category_id }}" {% if c.category_id|string == category %}selected{% endif %}>{{ c.category_name }}</option>
+        {% endfor %}
+      </select>
+      <select name="status" aria-label="Request status">
+        {% for st in ('Open', 'Fulfilled', 'Closed', 'All') %}
+        <option value="{{ st }}" {% if status == st %}selected{% endif %}>{{ 'All statuses' if st == 'All' else st }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit">Filter</button>
+    </form>
+
+    {% if requests_list %}
+    <div style="display:flex;flex-direction:column;gap:16px;">
+      {% for req in requests_list %}
+      <article style="padding:18px;background:#faf8fc;border:1px solid var(--line);border-radius:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:8px;">
+          <div>
+            <div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
+              <span class="tag">{{ req.category_name }}</span>
+              <span class="badge" style="{{ 'background:#e6f4ea;color:#1e7e34;' if req.status == 'Fulfilled' else 'background:#eee5f8;color:#78569f;' if req.status == 'Open' else '' }}">{{ req.status }}</span>
+            </div>
+            <h3 style="margin:0;font-size:16px;">{{ req.title }}</h3>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-weight:700;color:#78569f;font-size:15px;">Budget up to {{ req.max_budget|money }}</div>
+            <div class="subtle" style="font-size:12px;">Requested by {{ req.student_name }}</div>
+          </div>
+        </div>
+
+        <p style="margin:0 0 12px;font-size:13.5px;color:var(--ink);">{{ req.description }}</p>
+
+        {% if current_user and current_user.student_id == req.student_id and req.status == 'Open' %}
+        <div style="display:flex;gap:8px;margin-bottom:12px;">
+          <form method="post" action="{{ url_for('update_student_request_status', request_id=req.request_id) }}" style="margin:0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="status" value="Fulfilled">
+            <button type="submit" class="button small">✓ Mark Fulfilled</button>
+          </form>
+          <form method="post" action="{{ url_for('update_student_request_status', request_id=req.request_id) }}" style="margin:0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="status" value="Closed">
+            <button type="submit" class="button secondary small">Close</button>
+          </form>
+        </div>
+        {% endif %}
+
+        {% if req.responses %}
+        <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px;">
+          <strong style="font-size:12.5px;color:var(--muted);">Responses ({{ req.responses|length }}):</strong>
+          {% for resp in req.responses %}
+          <div style="padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:8px;font-size:13px;">
+            <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:4px;">
+              <strong>{{ resp.responder_name }}</strong>
+              {% if resp.product_id %}
+              <a href="{{ url_for('item_detail', product_id=resp.product_id) }}" class="tag" style="background:#eee5f8;color:#78569f;">
+                🔗 {{ resp.product_name }} ({{ resp.product_price|money }})
+              </a>
+              {% endif %}
+            </div>
+            <div>{{ resp.message }}</div>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if req.status == 'Open' %}
+          {% if current_user and current_user.student_id != req.student_id %}
+          <details style="margin-top:12px;">
+            <summary style="cursor:pointer;font-weight:600;font-size:13px;color:#78569f;">💬 I have this item (Respond)</summary>
+            <form method="post" action="{{ url_for('respond_student_request', request_id=req.request_id) }}" style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              {% if my_listings %}
+              <select name="product_id" aria-label="Link your listing">
+                <option value="">Optional: link one of your available listings</option>
+                {% for item in my_listings %}
+                <option value="{{ item.product_id }}">{{ item.product_name }} ({{ item.price|money }})</option>
+                {% endfor %}
+              </select>
+              {% endif %}
+              <textarea name="message" rows="2" maxlength="400" placeholder="Describe condition, price, and where to meet..." required></textarea>
+              <button type="submit" class="button small" style="align-self:flex-start;">Send response</button>
+            </form>
+          </details>
+          {% elif not current_user %}
+          <p class="subtle" style="margin:10px 0 0;font-size:12px;"><a href="{{ url_for('auth.login', next='/requests') }}">Log in</a> to respond with an item.</p>
+          {% endif %}
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty">
+      <div class="empty-icon">🔍</div>
+      <strong>No student requests found</strong><br>
+      <span class="muted">Post what you are looking to buy on the right!</span>
+    </div>
+    {% endif %}
+  </section>
+
+  <aside class="panel" style="align-self:start;">
+    <div class="eyebrow">Post a request</div>
+    <h2 style="margin-bottom:6px;">Need something?</h2>
+    <p class="subtle" style="margin-bottom:16px;">Let other students know what textbooks, electronics, or dorm items you want to buy.</p>
+
+    {% if current_user %}
+    <form method="post" action="{{ url_for('create_student_request') }}" style="display:flex;flex-direction:column;gap:12px;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Category
+        <select name="category_id" required>
+          <option value="">Select a category</option>
+          {% for c in categories %}
+          <option value="{{ c.category_id }}">{{ c.category_name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>What are you looking for?
+        <input name="title" maxlength="120" placeholder="e.g. Casio FX-991 Calculator" required>
+      </label>
+      <label>Details
+        <textarea name="description" rows="3" placeholder="Preferred condition, edition, or pickup details" required></textarea>
+      </label>
+      <label>Max budget, ₸
+        <input name="max_budget" type="number" min="100" step="100" placeholder="4000" required>
+      </label>
+      <button type="submit" class="button">Post request →</button>
+    </form>
+    {% else %}
+    <a class="button" style="width:100%;text-align:center;display:block;" href="{{ url_for('auth.login', next='/requests') }}">Log in to post a request</a>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

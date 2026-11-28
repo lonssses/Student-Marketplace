@@ -22,6 +22,12 @@
       <span>🛒</span> Cart
       {% if cart_count and cart_count > 0 %}<span class="badge" style="margin-left:auto;padding:2px 7px;font-size:11px;background:#eee5f8;color:#78569f;font-weight:700;">{{ cart_count }}</span>{% endif %}
     </a>
+    <a class="{{ 'active' if request.path == '/orders' else '' }}" href="{{ url_for('orders_view') }}"><span>📦</span> Orders</a>
+    <a class="{{ 'active' if request.path == '/offers' else '' }}" href="{{ url_for('offers_view') }}">
+      <span>🤝</span> Offers
+      {% if pending_offers_count and pending_offers_count > 0 %}<span class="badge" style="margin-left:auto;padding:2px 7px;font-size:11px;background:#eee5f8;color:#78569f;font-weight:700;">{{ pending_offers_count }}</span>{% endif %}
+    </a>
+    <a class="{{ 'active' if request.path == '/requests' else '' }}" href="{{ url_for('requests_view') }}"><span>🔍</span> Looking for</a>
     <a class="{{ 'active' if request.path == '/sales' else '' }}" href="/sales"><span>▤</span> Purchases & ratings</a>
     <a class="{{ 'active' if request.path.startswith('/messages') else '' }}" href="{{ url_for('messaging.inbox') }}"><span>◷</span> Messages</a>
     <a href="/#sell"><span>＋</span> Sell an item</a>
@@ -36,6 +42,7 @@
 <div class="app-main"><header class="app-topbar"><div class="breadcrumb">Workspace <span>/</span> <strong>{{ title }}</strong></div><div class="topbar-actions"><span class="live-pill"><i></i> Campus community</span><a class="button secondary small" href="/#sell">＋ List an item</a></div></header>
 <main>
   {% if notice %}<div class="notice" role="status"><span class="notice-icon">✓</span><span>{{ notice }}</span></div>{% endif %}
+  {% if error %}<div class="notice" role="alert" style="background:#fdf2f2;border-color:#f3c6c6;color:#9b2c2c;"><span class="notice-icon" style="background:#f8d7da;color:#9b2c2c;">!</span><span>{{ error }}</span></div>{% endif %}
   {% block content %}{% endblock %}
   <footer>Classroom demo. Sample marketplace accounts and listings are fictional.</footer>
 </main></div>

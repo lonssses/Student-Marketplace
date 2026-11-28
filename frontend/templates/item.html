@@ -139,6 +139,39 @@
             Demo payments · No real charges
         </p>
 
+        {% if product.status == 'Available' and current_user and current_user.student_id != product.seller_id %}
+        <div style="margin-top:16px;padding:14px;background:#faf8fc;border:1px solid var(--line);border-radius:10px;">
+            {% if accepted_offer_price %}
+            <div style="color:#2d6a4f;font-weight:700;margin-bottom:6px;">
+                ✓ Seller accepted your offer: {{ accepted_offer_price|money }}
+            </div>
+            <p class="subtle" style="margin:0;font-size:12.5px;">This agreed price will apply automatically when you buy or checkout from cart.</p>
+            {% else %}
+                {% if my_pending_offer %}
+                <div style="color:#78569f;font-weight:600;font-size:13px;margin-bottom:8px;">
+                    ⏳ Pending offer sent: {{ my_pending_offer.offered_price|money }}
+                </div>
+                {% endif %}
+            <details>
+                <summary style="cursor:pointer;font-weight:600;font-size:13.5px;color:#78569f;">🤝 Make a price offer (Bargain)</summary>
+                <form method="post" action="{{ url_for('make_product_offer', product_id=product.product_id) }}" style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div style="display:flex;gap:8px;align-items:center;">
+                        <input name="offered_price" type="number" step="50" min="1" max="{{ product.price - 1 }}" placeholder="Your price (₸)" required style="flex:1;">
+                        <button type="submit" class="button small">Send offer</button>
+                    </div>
+                    <input name="message" maxlength="300" placeholder="Optional note to seller (e.g. Can pick up today at Atrium)">
+                </form>
+            </details>
+            {% endif %}
+        </div>
+        {% elif product.status == 'Available' and not current_user %}
+        <div style="margin-top:16px;padding:12px 14px;background:#faf8fc;border:1px solid var(--line);border-radius:10px;display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <span style="font-size:13px;color:var(--ink);">🤝 Want to bargain on the price?</span>
+            <a class="button secondary small" href="{{ url_for('auth.login', next=url_for('item_detail', product_id=product.product_id)) }}">Log in to make an offer</a>
+        </div>
+        {% endif %}
+
     </section>
 
 </div>

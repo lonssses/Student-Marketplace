@@ -49,14 +49,28 @@
 <div class="workspace"><section class="panel">
 <div class="panel-heading"><div><div class="eyebrow">Your campus collection</div><h2>{{ 'Liked' if liked else 'My bookings' if booked else 'My listings' if mine else 'Marketplace catalog' }}</h2></div><span class="subtle">{{ rows|length }} listing{{ '' if rows|length == 1 else 's' }}</span></div>
 {% if booked %}<p class="collection-note">Your active bookings are held for 24 hours. Only you can purchase them during that time. You can cancel at any time.</p>{% elif liked %}<p class="collection-note">Your saved finds. Liking an item does not reserve it; book it to hold it for 24 hours.</p>{% endif %}
-<form class="filters" method="get" action="/">
+<form class="filters" method="get" action="/" style="flex-wrap:wrap;">
   {% if mine %}<input type="hidden" name="scope" value="mine">{% endif %}
   {% if liked %}<input type="hidden" name="scope" value="liked">{% endif %}
   {% if booked %}<input type="hidden" name="scope" value="booked">{% endif %}
   <input name="q" placeholder="Search by item, description, or seller" value="{{ search }}" aria-label="Search listings">
   <select name="category" aria-label="Category"><option value="">All categories</option>{% for c in categories %}<option value="{{ c.category_id }}" {% if c.category_id|string == category %}selected{% endif %}>{{ c.category_name }}</option>{% endfor %}</select>
-  <select name="status" aria-label="Listing status">{% for value in statuses %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ 'All listings' if value == 'All' else value }}</option>{% endfor %}</select><button type="submit">Search</button>
+  <select name="status" aria-label="Listing status">{% for value in statuses %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ 'All listings' if value == 'All' else value }}</option>{% endfor %}</select>
+  <input name="min_price" type="number" min="0" step="100" placeholder="Min ₸" value="{{ min_price or '' }}" aria-label="Minimum price" style="max-width:105px;">
+  <input name="max_price" type="number" min="0" step="100" placeholder="Max ₸" value="{{ max_price or '' }}" aria-label="Maximum price" style="max-width:105px;">
+  <select name="sort" aria-label="Sort listings">
+    <option value="">Sort: Default</option>
+    <option value="price_asc" {% if sort == 'price_asc' %}selected{% endif %}>Price: Low to High</option>
+    <option value="price_desc" {% if sort == 'price_desc' %}selected{% endif %}>Price: High to Low</option>
+    <option value="newest" {% if sort == 'newest' %}selected{% endif %}>Newest first</option>
+    <option value="top_rated" {% if sort == 'top_rated' %}selected{% endif %}>Top rated</option>
+  </select>
+  <button type="submit">Search</button>
+  {% if search or category or min_price or max_price or sort %}
+  <a class="button secondary small" href="/" style="display:inline-flex;align-items:center;">Reset</a>
+  {% endif %}
 </form>
+<p class="subtle" style="margin:0 0 14px;font-size:12.5px;">Can't find what you need? <a href="{{ url_for('requests_view') }}" style="font-weight:600;">Post a "Looking For" request →</a></p>
 <div class="catalog">
 {% for r in rows %}
 <article class="listing" id="item-{{ r.product_id }}">

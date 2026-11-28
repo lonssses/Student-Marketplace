@@ -107,8 +107,19 @@ def get_cart_details(student_id: int | None) -> tuple[list[dict], float]:
             ORDER BY p.product_name ASC
         """
         rows = conn.execute(query, tuple(product_ids)).fetchall()
+        from backend.offers import accepted_price_for_buyer
+        items = []
+        for r in rows:
+            item = dict(r)
+            agreed = accepted_price_for_buyer(conn, item["product_id"], student_id) if student_id else None
+            if agreed is not None:
+                item["original_price"] = item["price"]
+                item["price"] = agreed
+                item["has_offer"] = True
+            else:
+                item["has_offer"] = False
+            items.append(item)
 
-    items = [dict(r) for r in rows]
     total_price = sum(float(item["price"]) for item in items if item["status"] == "Available")
     return items, total_price
 
